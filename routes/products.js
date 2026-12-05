@@ -19,6 +19,7 @@ router.get('/products', function (req, res) {
       category: p.category || 'General',
       unit: p.unit || 'unit',
       hsn: p.hsn || '',
+      gstRate: p.gstRate,
       gstPercent: tax.getSlabPercent(p),
       price: p.price,
       stock: p.stock,

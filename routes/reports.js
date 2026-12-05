@@ -36,13 +36,18 @@ router.post('/pricing/preview', function (req, res) {
         break;
       }
     }
-    if (p && rawItems[i].qty > 0) {
+    var qty = Number(rawItems[i].qty);
+    if (!Number.isInteger(qty) || qty < 1) {
+      return res.status(400).json({ error: 'Quantity must be a positive whole number' });
+    }
+    if (p) {
       resolved.push({
         id: p.id,
         name: p.name,
         hsn: p.hsn,
+        gstRate: p.gstRate,
         price: p.price,
-        qty: Number(rawItems[i].qty)
+        qty: qty
       });
     }
   }

@@ -31,6 +31,15 @@ router.post('/orders', function (req, res) {
   var body = req.body || {};
   var items = [];
 
+  var requestId = String(body.requestId || '').trim();
+  if (requestId) {
+    var priorOrder = db.orders.filter(function (o) { return o.requestId === requestId; })[0];
+    if (priorOrder) return res.status(200).json(priorOrder);
+  }
+  if (body.status && body.status !== 'completed' && body.status !== 'pending') {
+    return res.status(400).json({ error: 'New orders must be completed or pending' });
+  }
+
   if (!body.items || !body.items.length) {
     return res.status(400).json({ error: 'Pick at least one item to place an order' });
   }
@@ -40,8 +49,10 @@ router.post('/orders', function (req, res) {
     if (!p) {
       return res.status(400).json({ error: 'Unknown product ID ' + body.items[i].id });
     }
-    var q = parseInt(body.items[i].qty, 10);
-    if (!q || q < 1) q = 1;
+    var q = Number(body.items[i].qty);
+    if (!Number.isInteger(q) || q < 1) {
+      return res.status(400).json({ error: 'Quantity must be a positive whole number' });
+    }
 
     // Note: hsn is stored on line items; tax slab is resolved via lib/tax.js
     items.push({
@@ -49,6 +60,7 @@ router.post('/orders', function (req, res) {
       sku: p.sku,
       name: p.name,
       hsn: p.hsn,
+      gstRate: p.gstRate,
       price: p.price,
       qty: q
     });
@@ -97,6 +109,7 @@ router.post('/orders', function (req, res) {
     customerId: customerId,
     paymentMode: paymentMode,
     status: body.status || 'completed',
+    requestId: requestId,
     items: items,
     coupon: rawCoupon,
     subtotal: totals.subtotal,
@@ -124,6 +137,18 @@ router.post('/orders/:id/cancel', function (req, res) {
   store.write(db);
 
   res.json(result.order);
+});
+
+router.post('/orders/:id/complete', function (req, res) {
+  var db = store.read();
+  var order = orders.get(db, req.params.id);
+  if (!order) return res.status(404).json({ error: 'Order not found' });
+  if (order.status === 'cancelled') return res.status(400).json({ error: 'Cancelled orders cannot be completed' });
+  order.status = 'completed';
+  order.completedAt = require('../lib/dates').today();
+  store.appendAudit(db, 'ORDER_COMPLETED', 'Order #' + order.id + ' marked completed');
+  store.write(db);
+  res.json(order);
 });
 
 module.exports = router;
